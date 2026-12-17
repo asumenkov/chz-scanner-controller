@@ -1,0 +1,13 @@
+// Переиспользуемые статус-label’ы (SVG-бейджи для GitLab).
+// Подключение из каталога meta-doc:
+//   include::doc-status/status/doc-status-labels.adoc[]
+// Путь к картинкам — относительно подключающего документа.
+// По умолчанию: doc-status/svg
+// При необходимости переопределите :doc-status-images: до include.
+ifndef::doc-status-images[:doc-status-images: doc-status/svg]
+
+:status-draft: image:{doc-status-images}/draft.svg[Черновик]
+:status-review: image:{doc-status-images}/review.svg[На согласовании]
+:status-active: image:{doc-status-images}/active.svg[Действующий]
+:status-obsolete: image:{doc-status-images}/obsolete.svg[Устарел]
+:status-archive: image:{doc-status-images}/archive.svg[Архив]
