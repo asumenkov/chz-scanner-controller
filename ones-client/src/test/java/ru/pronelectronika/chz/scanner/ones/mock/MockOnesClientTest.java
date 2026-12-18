@@ -27,4 +27,18 @@ class MockOnesClientTest {
         assertEquals(OnesStatus.ERROR, client.send(null));
     }
 
+    @Test
+    void send_shouldReturnError_forNullParsedKm() {
+        CheckResult result = new CheckResult(null, ChzStatus.ERROR, null, "err", Instant.now());
+        assertEquals(OnesStatus.ERROR, client.send(result));
+    }
+
+    @Test
+    void send_shouldReturnAccepted_evenForNotFoundChzStatus() {
+        ParsedKm km = new ParsedKm("04602443829017", "BAD1", null, null, "raw", true, Map.of());
+        CheckResult result = new CheckResult(km, ChzStatus.NOT_FOUND, null, null, Instant.now());
+
+        assertEquals(OnesStatus.ACCEPTED, client.send(result));
+    }
+
 }
