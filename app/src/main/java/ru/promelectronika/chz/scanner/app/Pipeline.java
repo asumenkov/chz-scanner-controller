@@ -88,34 +88,6 @@ public class Pipeline {
         executor.submit(this::integrationStage);
     }
 
-    @Deprecated
-    private void integrationStageOld() {
-        logger.info("[IntegrationStage] Запущен");
-        while (running) {
-            try {
-                ParsedKm km = validatedQueue.poll(1, TimeUnit.SECONDS);
-                if (km == null) continue;
-
-                // Проверка в ЧЗ
-                ChzStatus chzStatus = chzClient.check(km);
-
-                // Отправка в 1С
-                CheckResult checkResult = new CheckResult(km, chzStatus, null, null, Instant.now());
-                OnesStatus onesStatus = onesClient.send(checkResult);
-
-                // Аудит
-                auditLogger.log(new AuditRecord(Instant.now(), "camera", "SUCCESS",
-                        km.rawString(), km.gtin(), km.serial(), "OK",
-                        "CHZ=" + chzStatus + ", 1C=" + onesStatus));
-
-                logger.info("✅ Код обработан: GTIN={}, Serial={}", km.gtin(), km.serial());
-
-            } catch (Exception e) {
-                logger.error("[IntegrationStage] Ошибка", e);
-            }
-        }
-    }
-
     private void integrationStage() {
         logger.info("[IntegrationStage] Запущен");
         while (running) {
@@ -143,28 +115,6 @@ public class Pipeline {
         }
     }
 
-    @Deprecated
-    private void validateStageOld() {
-        logger.info("[ValidateStage] Запущен");
-        while (running) {
-            try {
-                ParsedKm km = parsedQueue.poll(1, TimeUnit.SECONDS);
-                if (km == null) {
-                    continue;
-                }
-                Result<Boolean, ValidationError> result = validator.validate(km);
-                if (result.isSuccess()) {
-                    validatedQueue.offer(km);
-                } else {
-                    auditLogger.log(new AuditRecord(Instant.now(), "unknown", "VALIDATE_ERROR",
-                            km.rawString(), km.gtin(), km.serial(), "FAILURE", result.getErrorOrThrow().reasons().toString()));
-                }
-            } catch (Exception e) {
-                logger.error("[ValidateStage] Ошибка", e);
-            }
-        }
-    }
-
     private void validateStage() {
         logger.info("[ValidateStage] Запущен");
         while (running) {
@@ -188,32 +138,6 @@ public class Pipeline {
     }
 
 
-    @Deprecated
-    private void parsedStageOld() {
-        logger.info("[ParseStage] Запущен");
-
-        while (running) {
-            try {
-                DecodedCode code = this.decodedQueue.poll(1, TimeUnit.SECONDS);
-                if (code == null) {
-                    continue;
-                }
-
-                Result<ParsedKm, ParseError> result = parser.parse(code.rawString());
-                if (result.isSuccess()) {
-                    parsedQueue.offer(result.getOrThrow());
-                } else {
-                    auditLogger.log(new AuditRecord(Instant.now(), code.source(), "PARSE_ERROR",
-                            code.rawString(), null, null, "FAILURE", result.getErrorOrThrow().message()));
-                }
-
-            } catch (Exception e) {
-
-                logger.error("[ParseStage] Ошибка");
-            }
-        }
-    }
-
     private void parsedStage() {
         logger.info("[ParseStage] Запущен");
 
@@ -234,29 +158,6 @@ public class Pipeline {
 
             } catch (Exception e) {
                 logger.error("[ParseStage] Ошибка", e);
-            }
-        }
-    }
-
-    @Deprecated
-    private void decodeStageOld() {
-        logger.info("[DecodeStage] Запущен");
-        while (running) {
-            try {
-                BufferedImage image = rawFramesQueue.poll(1, TimeUnit.SECONDS);
-                if (image == null) {
-                    continue;
-                }
-                Result<DecodedCode, DecodeError> result = decoder.decode(image);
-                if (result.isSuccess()) {
-                    DecodedCode code = result.getOrThrow();
-                    if (!isDuplicate(code.rawString())) {
-                        decodedQueue.offer(code);
-                    }
-                }
-
-            } catch (Exception e) {
-                logger.error("[DecodeStage] ошибка ", e);
             }
         }
     }
