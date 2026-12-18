@@ -12,6 +12,7 @@ import ru.promelectronika.chz.scanner.core.model.AuditRecord;
 import ru.promelectronika.chz.scanner.core.model.CheckResult;
 import ru.promelectronika.chz.scanner.core.model.DecodedCode;
 import ru.promelectronika.chz.scanner.core.model.ParsedKm;
+import ru.promelectronika.chz.scanner.core.monitor.PipelineMonitor;
 import ru.promelectronika.chz.scanner.decoder.zxing.ZxingDecoder;
 import ru.promelectronika.chz.scanner.validator.km.KmValidatorImpl;
 import ru.pronelectronika.chz.scanner.audit.file.AuditFormat;
@@ -37,7 +38,8 @@ public class Pipeline {
     private final ChzClient chzClient;
     private final OnesClient onesClient;
     private final AuditLogger auditLogger;
-
+    private final PipelineMonitor monitor;
+    ;
     // Очереди (каналы) между этапами
     private final BlockingQueue<BufferedImage> rawFramesQueue = new LinkedBlockingQueue<>(10);
     private final BlockingQueue<DecodedCode> decodedQueue = new LinkedBlockingQueue<>(50);
@@ -56,7 +58,7 @@ public class Pipeline {
     private int duplicates = 0;
 
     public Pipeline(String cameraUrl) {
-        this.camera = new IpCameraCapture(cameraUrl,rawFramesQueue);
+        this.camera = new IpCameraCapture(cameraUrl, rawFramesQueue);
         this.decoder = new ZxingDecoder();
         this.parser = new Gs1ParserImpl();
         this.validator = new KmValidatorImpl();
@@ -64,12 +66,16 @@ public class Pipeline {
         this.onesClient = new MockOnesClient();
         this.auditLogger = new FileAuditLogger(Path.of("audit.log"), AuditFormat.JSON);
 
+        monitor = new PipelineMonitor();
     }
 
 
     public void start() {
         this.running = true;
         logger.info("=== Запуск конвейера ===");
+        javafx.application.Platform.runLater(
+                () -> monitor.setPipelineStatus("Работает")
+        );
 
         executor.submit(camera);
 
@@ -127,10 +133,13 @@ public class Pipeline {
                         "CHZ=" + chzStatus + ", 1C=" + onesStatus));
 
                 logger.info("✅ Код обработан: GTIN={}, Serial={}", km.gtin(), km.serial());
-
+                javafx.application.Platform.runLater(
+                        () -> monitor.onCodeDecoded(km.gtin(), km.serial(), chzStatus.name(), onesStatus.name())
+                );
             } catch (Exception e) {
                 logger.error("[IntegrationStage] Ошибка", e);
             }
+
         }
     }
 
@@ -290,10 +299,13 @@ public class Pipeline {
                     logger.info("Статистика: всего={}, распознано={}, отфильтровано не-GS1={}, дубликатов={}",
                             totalFrames, decodedFrames, gs1Filtered, duplicates);
                 }
-
+                javafx.application.Platform.runLater(
+                        () -> monitor.updateStatistics(totalFrames, decodedFrames, gs1Filtered, duplicates, 0)
+                );
             } catch (Exception e) {
                 logger.error("[DecodeStage] ошибка", e);
             }
+
         }
     }
 
@@ -304,6 +316,9 @@ public class Pipeline {
         this.running = false;
         camera.stop();
         executor.shutdown();
+        javafx.application.Platform.runLater(
+                () -> monitor.setPipelineStatus("Остановлен")
+        );
         try {
             if (!executor.awaitTermination(10, TimeUnit.SECONDS)) {
                 executor.shutdownNow();
@@ -311,6 +326,7 @@ public class Pipeline {
         } catch (InterruptedException e) {
             executor.shutdownNow();
         }
+
         logger.info("=== Конвейер остановлен. Статистика: всего={}, распознано={}, отфильтровано={}, дубликатов={} ===",
                 totalFrames, decodedFrames, gs1Filtered, duplicates);
     }
@@ -335,4 +351,7 @@ public class Pipeline {
         return (startsWithFnc1 || containsGtin) && minLength;
     }
 
+    public PipelineMonitor getMonitor() {
+        return monitor;
+    }
 }
